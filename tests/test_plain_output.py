@@ -1,6 +1,9 @@
 import contextlib
 import logging
+import os
 import shutil
+import subprocess
+import sys
 from collections.abc import Generator
 from pathlib import Path
 from types import SimpleNamespace
@@ -229,7 +232,7 @@ def test_exec_streams_the_output_of_up_as_bare_text(
         "Popen",
         lambda *_, **__: FakePopen(["\x1b[1mup-line-1\x1b[0m", "up-line-2"], 0),
     )
-    monkeypatch.setattr(run_module.os, "execvp", lambda _, argv: execs.append(argv))
+    monkeypatch.setattr(os, "execvp", lambda _, argv: execs.append(argv))
 
     result = _invoke("exec", "echo", "hi")
 
@@ -245,7 +248,7 @@ def test_exec_quiet_hides_the_output_of_a_successful_up(
     monkeypatch.setattr(
         run_module.subprocess, "Popen", lambda *_, **__: FakePopen(["up-line"], 0)
     )
-    monkeypatch.setattr(run_module.os, "execvp", lambda *_: None)
+    monkeypatch.setattr(os, "execvp", lambda *_: None)
 
     result = _invoke("exec", "-q", "echo", "hi")
 
@@ -495,3 +498,68 @@ def test_pull_is_interactive_only_with_stdin_on_a_terminal(
 
     assert result.exit_code == 0
     assert fetched == [stdin_terminal]
+
+
+_FAKE_DEVCONTAINER = """#!/bin/sh
+case "$1" in
+up) echo "up line 1"; echo "up line 2" ;;
+exec)
+    while [ "$1" != "--" ]; do shift; done
+    shift
+    exec "$@"
+    ;;
+esac
+"""
+
+
+@pytest.mark.parametrize(
+    ("command", "exec_output"),
+    [(["exec", "--", "echo", "hi"], ["hi"]), (["run", "-s", "true"], [])],
+)
+def test_streamed_up_lines_reach_a_pipe_before_the_exec(
+    command: list[str], exec_output: list[str], tmp_path: Path
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "devcontainer"
+    fake.write_text(_FAKE_DEVCONTAINER, encoding="utf-8")
+    fake.chmod(0o755)
+    (tmp_path / "xdg" / "capsule").mkdir(parents=True)
+    project = tmp_path / "project"
+    project.mkdir()
+    _add_local_devcontainer(project)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-m", "capsule", *command],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.stdout.splitlines() == ["up line 1", "up line 2", *exec_output]
+
+
+def test_closed_stdin_counts_as_not_interactive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(console_module, "sys", SimpleNamespace(stdin=None))
+
+    assert console_module.interactive() is False
+
+
+def test_closed_stdout_counts_as_not_a_terminal(
+    store: TemplateStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app_module, "sys", SimpleNamespace(stdout=None))
+
+    result = _invoke("list")
+
+    assert result.exit_code == 0

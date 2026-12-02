@@ -161,7 +161,7 @@ def cmd_edit(
         _, json_path = context.store.view(template_name)
 
     editor = shlex.split(os.environ.get("EDITOR") or os.environ.get("VISUAL") or "nano")
-    os.execvp(editor[0], [*editor, str(json_path)])
+    context.replace_process(editor[0], [*editor, str(json_path)])
 
 
 def _show_meta(template_name: str) -> None:

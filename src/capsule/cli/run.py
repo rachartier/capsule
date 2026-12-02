@@ -2,7 +2,6 @@
 
 import dataclasses
 import logging
-import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -186,7 +185,7 @@ def cmd_run(
         return
 
     log.info("devcontainer exec: %s", " ".join(exec_cmd))
-    os.execvp("devcontainer", exec_cmd)
+    context.replace_process("devcontainer", exec_cmd)
 
 
 @app.command(
@@ -228,4 +227,4 @@ def cmd_exec(
     )
     exec_cmd = [*exec_command(workspace, cfg), "--", *command]
     log.info("devcontainer exec: %s", " ".join(exec_cmd))
-    os.execvp("devcontainer", exec_cmd)
+    context.replace_process("devcontainer", exec_cmd)

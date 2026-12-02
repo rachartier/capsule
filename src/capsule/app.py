@@ -22,7 +22,7 @@ def _app_callback(
         typer.Option("-v", "--version", is_eager=True, help="Print version and exit."),
     ] = False,
 ) -> None:
-    con.set_plain(not sys.stdout.isatty())
+    con.set_plain(sys.stdout is None or not sys.stdout.isatty())
 
     if show_version:
         try:

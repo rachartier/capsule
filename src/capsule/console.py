@@ -38,7 +38,7 @@ def set_plain(enabled: bool) -> None:
 
 def interactive() -> bool:
     """Reports whether stdin is a terminal, so the user can answer a prompt."""
-    return sys.stdin.isatty()
+    return sys.stdin is not None and sys.stdin.isatty()
 
 
 def error(msg: str, hint: str | None = None) -> None:
@@ -115,7 +115,7 @@ def launching(label: str, *, quiet: bool) -> Generator[Callable[[str], None]]:
 
         def _print_line(line: str) -> None:
             if clean := _clean(line):
-                print(clean)
+                print(clean, flush=True)
 
         yield _print_line
         return
