@@ -198,7 +198,7 @@ quiet = false
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `shell` | string | `/bin/bash` | Shell launched inside the container by `capsule run`. |
-| `quiet` | bool | `false` | Suppress `devcontainer up` output while starting. A spinner is shown instead. If the command fails, the captured output is printed so the error is always visible.
+| `quiet` | bool | `false` | Suppress `devcontainer up` output while starting. A spinner is shown instead. If the command fails, the last 30 non-empty lines of the captured output are printed so the error is visible.
 | `uid` | integer | host UID | Passed as `UID` env var. Defaults to `os.getuid()`. |
 | `gid` | integer | host GID | Passed as `GID` env var. Defaults to `os.getgid()`. |
 

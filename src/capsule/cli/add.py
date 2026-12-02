@@ -75,7 +75,7 @@ def cmd_add(
     with (
         context.handle_errors(),
         fetch_ctx,
-        materialize(parsed, interactive=not con.is_agent_mode()) as local_path,
+        materialize(parsed, interactive=con.interactive()) as local_path,
     ):
         if (local_path / "devcontainer.json").exists():
             template_name = name or _default_template_name(parsed)
@@ -175,7 +175,7 @@ def cmd_pull(
         source = context.store.load_provenance(template_name)
         with (
             con.spinner("Fetching template..."),
-            materialize(source, interactive=not con.is_agent_mode()) as local_path,
+            materialize(source, interactive=con.interactive()) as local_path,
         ):
             context.store.update(template_name, local_path)
         context.store.save_provenance(template_name, source)

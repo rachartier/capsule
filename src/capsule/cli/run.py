@@ -29,6 +29,7 @@ app = typer.Typer()
 log = logging.getLogger(__name__)
 
 _REBUILD_HELP = "Like --recreate, and rebuild the image without the build cache"
+_QUIET_FAILURE_LINES = 30
 _RECREATE_HELP = "Destroy and recreate the container from the current devcontainer.json"
 
 
@@ -45,8 +46,9 @@ def _require_devcontainer_cli() -> None:
 def _resolve_workspace(template_name: str | None) -> Workspace:
     """Picks the template to run: the named one, else the local .devcontainer/, else a stored one.
 
-    The user picks the stored template. In agent mode there is no prompt: the
-    only stored template is used, and several templates are an error.
+    The user picks the stored template. When stdin is not a terminal there is
+    no prompt: the only stored template is used, and several templates are an
+    error.
     """
     cwd = Path.cwd()
     if template_name is None and (cwd / LOCAL_DEVCONTAINER).exists():
@@ -61,7 +63,7 @@ def _resolve_workspace(template_name: str | None) -> Workspace:
             )
             raise typer.Exit(1)
 
-        if con.is_agent_mode():
+        if not con.interactive():
             if len(names) > 1:
                 con.error("No template given.", f"Templates: {', '.join(names)}")
                 raise typer.Exit(1)
@@ -82,11 +84,11 @@ def _resolve_workspace(template_name: str | None) -> Workspace:
 
 
 def _load_run_config(workspace: Workspace, *, quiet: bool) -> RunConfig:
-    """Loads config.toml, then applies --quiet (implied in agent mode) and the template's UID/GID override."""
+    """Loads config.toml, then applies --quiet and the template's UID/GID override."""
     with context.handle_errors():
         cfg = RunConfig.load(CONFIG_FILE)
 
-    if quiet or con.is_agent_mode():
+    if quiet:
         cfg = dataclasses.replace(cfg, quiet=True)
 
     if workspace.template:
@@ -118,7 +120,7 @@ def _run_up(up_cmd: Sequence[str], label: str, *, quiet: bool) -> None:
 
     if proc.returncode != 0:
         if quiet:
-            con.subprocess_output("\n".join(lines))
+            con.subprocess_output("\n".join(lines), last=_QUIET_FAILURE_LINES)
         con.error("devcontainer up failed.")
         raise typer.Exit(proc.returncode)
 
