@@ -49,16 +49,24 @@ def _resolve_workspace(template_name: str | None) -> Workspace:
         return Workspace(cwd)
 
     if template_name is None:
-        entries = context.store.list_templates()
-        if not entries:
+        names = [e.name for e in context.store.list_templates()]
+        if not names:
             con.error(
                 "No .devcontainer/devcontainer.json found and no template name given.",
                 "Run `capsule add` to store a template first.",
             )
             raise typer.Exit(1)
 
-        con.info("Select a template to run:")
-        template_name = con.pick([e.name for e in entries])
+        if con.is_agent_mode() and len(names) > 1:
+            con.error("No template given.", f"Templates: {', '.join(names)}")
+            raise typer.Exit(1)
+
+        if con.is_agent_mode():
+            template_name = names[0]
+        else:
+            con.info("Select a template to run:")
+            template_name = con.pick(names)
+
         if template_name is None:
             con.info("Aborted.")
             raise typer.Exit(0)
@@ -70,11 +78,11 @@ def _resolve_workspace(template_name: str | None) -> Workspace:
 
 
 def _load_run_config(workspace: Workspace, *, quiet: bool) -> RunConfig:
-    """Loads config.toml, then applies --quiet and the template's UID/GID override."""
+    """Loads config.toml, then applies --quiet (implied in agent mode) and the template's UID/GID override."""
     with context.handle_errors():
         cfg = RunConfig.load(CONFIG_FILE)
 
-    if quiet:
+    if quiet or con.is_agent_mode():
         cfg = dataclasses.replace(cfg, quiet=True)
 
     if workspace.template:

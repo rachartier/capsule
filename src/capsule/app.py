@@ -5,6 +5,7 @@ from typing import Annotated
 
 import typer
 
+from capsule import console as con
 from capsule.cli import add, config, containers, doctor, run, templates
 
 app = typer.Typer(no_args_is_help=True)
@@ -19,7 +20,17 @@ def _app_callback(
         bool,
         typer.Option("-v", "--version", is_eager=True, help="Print version and exit."),
     ] = False,
+    agent: Annotated[
+        bool,
+        typer.Option(
+            "--agent",
+            envvar="CAPSULE_AGENT",
+            help="Compact plain output with no prompts, for LLM agents.",
+        ),
+    ] = False,
 ) -> None:
+    con.set_agent_mode(agent)
+
     if show_version:
         try:
             print(importlib.metadata.version("capsule"))

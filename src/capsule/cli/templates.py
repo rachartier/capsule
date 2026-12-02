@@ -43,6 +43,10 @@ def cmd_delete(
     ] = False,
 ) -> None:
     """Delete a template."""
+    if not force and con.is_agent_mode():
+        con.error("Confirmation required.", "Pass --force to delete.")
+        raise typer.Exit(1)
+
     if not force and not con.confirm(f"Delete template '{template_name}'?"):
         con.info("Aborted.")
         return
