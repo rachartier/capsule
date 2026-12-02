@@ -4,7 +4,6 @@ import contextlib
 import logging
 import re
 from collections.abc import Callable, Generator, Sequence
-from contextlib import AbstractContextManager
 
 from rich import box
 from rich.console import Console
@@ -84,7 +83,7 @@ def confirm(msg: str) -> bool:
         return False
 
 
-def spinner(label: str) -> AbstractContextManager[object]:
+def spinner(label: str) -> contextlib.AbstractContextManager[object]:
     """Returns a spinner to use as a context manager while work runs.
 
     In agent mode it shows nothing.

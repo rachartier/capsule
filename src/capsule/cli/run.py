@@ -43,7 +43,11 @@ def _require_devcontainer_cli() -> None:
 
 
 def _resolve_workspace(template_name: str | None) -> Workspace:
-    """Picks the template to run: the named one, else the local .devcontainer/, else asks."""
+    """Picks the template to run: the named one, else the local .devcontainer/, else a stored one.
+
+    The user picks the stored template. In agent mode there is no prompt: the
+    only stored template is used, and several templates are an error.
+    """
     cwd = Path.cwd()
     if template_name is None and (cwd / LOCAL_DEVCONTAINER).exists():
         return Workspace(cwd)
@@ -57,11 +61,11 @@ def _resolve_workspace(template_name: str | None) -> Workspace:
             )
             raise typer.Exit(1)
 
-        if con.is_agent_mode() and len(names) > 1:
-            con.error("No template given.", f"Templates: {', '.join(names)}")
-            raise typer.Exit(1)
-
         if con.is_agent_mode():
+            if len(names) > 1:
+                con.error("No template given.", f"Templates: {', '.join(names)}")
+                raise typer.Exit(1)
+
             template_name = names[0]
         else:
             con.info("Select a template to run:")
