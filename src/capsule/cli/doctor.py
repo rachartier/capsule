@@ -14,24 +14,12 @@ from capsule.templates import InvalidJSON, validate_json
 app = typer.Typer()
 
 
-def _ok(msg: str) -> None:
-    """Reports a passing check, except in agent mode, which lists only failures."""
-    if not con.is_agent_mode():
-        con.success(msg)
-
-
-def _note(msg: str) -> None:
-    """Reports a skipped check, except in agent mode, which lists only failures."""
-    if not con.is_agent_mode():
-        con.info(msg)
-
-
 def _doctor_tools() -> bool:
     """Reports whether the devcontainer CLI and docker or podman are installed."""
     ok = True
 
     if shutil.which("devcontainer"):
-        _ok("devcontainer CLI found in PATH.")
+        con.success("devcontainer CLI found in PATH.")
     else:
         con.error(
             "devcontainer CLI not found.",
@@ -40,7 +28,7 @@ def _doctor_tools() -> bool:
         ok = False
 
     if cli := containers.find_container_cli():
-        _ok(f"{cli} found in PATH.")
+        con.success(f"{cli} found in PATH.")
     else:
         con.error("No container runtime (docker/podman) found in PATH.")
         ok = False
@@ -52,7 +40,7 @@ def _doctor_templates() -> bool:
     """Reports whether every stored template has a valid devcontainer.json."""
     templates = context.store.list_templates()
     if not templates:
-        _note("No stored templates to validate.")
+        con.info("No stored templates to validate.")
         return True
 
     ok = True
@@ -66,7 +54,7 @@ def _doctor_templates() -> bool:
 
         try:
             validate_json(json_path)
-            _ok(f"Template '{entry.name}': OK")
+            con.success(f"Template '{entry.name}': OK")
         except InvalidJSON as e:
             con.error(f"Template '{entry.name}': {e}")
             ok = False
@@ -77,7 +65,7 @@ def _doctor_templates() -> bool:
 def _doctor_config() -> bool:
     """Reports whether config.toml, if any, is valid."""
     if not CONFIG_FILE.exists():
-        _note(f"No config.toml at {CONFIG_FILE} (using defaults).")
+        con.info(f"No config.toml at {CONFIG_FILE} (using defaults).")
         return True
 
     try:
@@ -86,7 +74,7 @@ def _doctor_config() -> bool:
         con.error(f"config.toml is invalid: {e}")
         return False
 
-    _ok("config.toml is valid.")
+    con.success("config.toml is valid.")
     return True
 
 
@@ -96,6 +84,3 @@ def cmd_doctor() -> None:
     results = [_doctor_tools(), _doctor_templates(), _doctor_config()]
     if not all(results):
         raise typer.Exit(1)
-
-    if con.is_agent_mode():
-        con.info("ok")

@@ -2,7 +2,6 @@
 
 import contextlib
 import logging
-import os
 import re
 import subprocess
 import tempfile
@@ -98,9 +97,7 @@ def parse_source(raw: str) -> LocalSource | GitSource:
 
 
 @contextlib.contextmanager
-def materialize(
-    source: LocalSource | GitSource, *, interactive: bool = True
-) -> Generator[Path]:
+def materialize(source: LocalSource | GitSource) -> Generator[Path]:
     """Makes a source available as a local directory for the duration of the block.
 
     A git source is shallow-cloned into a temporary directory that is removed
@@ -108,8 +105,6 @@ def materialize(
 
     Args:
         source: The source to fetch.
-        interactive: Whether git may prompt for credentials. When False it
-            fails instead of waiting for input.
 
     Yields:
         The local directory holding the source, at its subpath if any.
@@ -124,7 +119,7 @@ def materialize(
 
     with tempfile.TemporaryDirectory(prefix="capsule-fetch-") as tmp:
         repo = Path(tmp) / "repo"
-        _git_clone(source, repo, interactive=interactive)
+        _git_clone(source, repo)
 
         root = repo / source.subpath if source.subpath else repo
         if not root.is_dir():
@@ -135,32 +130,16 @@ def materialize(
         yield root
 
 
-def _git_clone(source: GitSource, dest: Path, *, interactive: bool) -> None:
+def _git_clone(source: GitSource, dest: Path) -> None:
     cmd = ["git", "clone", "--depth", "1"]
     if source.ref:
         cmd += ["--branch", source.ref]
     # `--` stops git from reading a source that starts with `-` as an option.
     cmd += ["--", source.url, str(dest)]
 
-    # With no controlling terminal and no stdin, git and ssh cannot prompt, and
-    # the user's own ssh configuration stays in effect.
-    env = None
-    stdin = None
-    if not interactive:
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-        stdin = subprocess.DEVNULL
-
     log.info("git clone: %s", " ".join(cmd))
     try:
-        subprocess.run(
-            cmd,
-            check=True,
-            capture_output=True,
-            text=True,
-            env=env,
-            stdin=stdin,
-            start_new_session=not interactive,
-        )
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
     except FileNotFoundError as e:
         raise RemoteFetchError(
             "git is required to fetch remote templates but was not found on PATH."

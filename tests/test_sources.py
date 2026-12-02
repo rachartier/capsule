@@ -1,4 +1,3 @@
-import os
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -293,35 +292,3 @@ def test_materialize_git_clone_ends_options_before_url():
         pass
 
     assert captured_cmd[captured_cmd.index("--") + 1] == "--upload-pack=x.git"
-
-
-@pytest.mark.parametrize("interactive", [True, False])
-def test_materialize_git_clone_disables_prompts_when_not_interactive(
-    interactive: bool,
-):
-    source = GitSource(url="https://github.com/owner/repo.git", ref=None, subpath=None)
-
-    captured: list[dict] = []
-
-    def _side_effect(cmd, **kwargs):
-        captured.append(kwargs)
-        Path(cmd[-1]).mkdir(parents=True, exist_ok=True)
-        return MagicMock(returncode=0)
-
-    with (
-        patch.dict(os.environ, {"GIT_SSH_COMMAND": "ssh -i ~/.ssh/work_key"}),
-        patch("capsule.sources.subprocess.run", side_effect=_side_effect),
-        materialize(source, interactive=interactive),
-    ):
-        pass
-
-    [kwargs] = captured
-    if interactive:
-        assert kwargs["env"] is None
-        assert kwargs["stdin"] is None
-        assert not kwargs["start_new_session"]
-    else:
-        assert kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
-        assert kwargs["env"]["GIT_SSH_COMMAND"] == "ssh -i ~/.ssh/work_key"
-        assert kwargs["stdin"] == subprocess.DEVNULL
-        assert kwargs["start_new_session"]

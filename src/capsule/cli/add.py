@@ -72,11 +72,7 @@ def cmd_add(
     fetch_ctx = (
         con.spinner("Fetching template...") if git_source else contextlib.nullcontext()
     )
-    with (
-        context.handle_errors(),
-        fetch_ctx,
-        materialize(parsed, interactive=not con.is_agent_mode()) as local_path,
-    ):
+    with context.handle_errors(), fetch_ctx, materialize(parsed) as local_path:
         if (local_path / "devcontainer.json").exists():
             template_name = name or _default_template_name(parsed)
             dest = context.store.add(local_path, template_name)
@@ -173,10 +169,7 @@ def cmd_pull(
     """Re-fetch a template from its recorded git source."""
     with context.handle_errors():
         source = context.store.load_provenance(template_name)
-        with (
-            con.spinner("Fetching template..."),
-            materialize(source, interactive=not con.is_agent_mode()) as local_path,
-        ):
+        with con.spinner("Fetching template..."), materialize(source) as local_path:
             context.store.update(template_name, local_path)
         context.store.save_provenance(template_name, source)
         con.success(f"Template '{template_name}' updated from {source.url}")

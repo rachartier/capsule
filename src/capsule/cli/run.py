@@ -43,34 +43,22 @@ def _require_devcontainer_cli() -> None:
 
 
 def _resolve_workspace(template_name: str | None) -> Workspace:
-    """Picks the template to run: the named one, else the local .devcontainer/, else a stored one.
-
-    The user picks the stored template. In agent mode there is no prompt: the
-    only stored template is used, and several templates are an error.
-    """
+    """Picks the template to run: the named one, else the local .devcontainer/, else asks."""
     cwd = Path.cwd()
     if template_name is None and (cwd / LOCAL_DEVCONTAINER).exists():
         return Workspace(cwd)
 
     if template_name is None:
-        names = [e.name for e in context.store.list_templates()]
-        if not names:
+        entries = context.store.list_templates()
+        if not entries:
             con.error(
                 "No .devcontainer/devcontainer.json found and no template name given.",
                 "Run `capsule add` to store a template first.",
             )
             raise typer.Exit(1)
 
-        if con.is_agent_mode():
-            if len(names) > 1:
-                con.error("No template given.", f"Templates: {', '.join(names)}")
-                raise typer.Exit(1)
-
-            template_name = names[0]
-        else:
-            con.info("Select a template to run:")
-            template_name = con.pick(names)
-
+        con.info("Select a template to run:")
+        template_name = con.pick([e.name for e in entries])
         if template_name is None:
             con.info("Aborted.")
             raise typer.Exit(0)
@@ -82,11 +70,11 @@ def _resolve_workspace(template_name: str | None) -> Workspace:
 
 
 def _load_run_config(workspace: Workspace, *, quiet: bool) -> RunConfig:
-    """Loads config.toml, then applies --quiet (implied in agent mode) and the template's UID/GID override."""
+    """Loads config.toml, then applies --quiet and the template's UID/GID override."""
     with context.handle_errors():
         cfg = RunConfig.load(CONFIG_FILE)
 
-    if quiet or con.is_agent_mode():
+    if quiet:
         cfg = dataclasses.replace(cfg, quiet=True)
 
     if workspace.template:
