@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import shutil
 from collections.abc import Generator, Iterator
@@ -7,11 +8,13 @@ import pytest
 from typer.testing import CliRunner, Result
 
 import capsule.app as app_module
+import capsule.cli.add as add_module
 import capsule.cli.doctor as doctor_module
 import capsule.cli.run as run_module
 import capsule.config as config_module
 import capsule.console as console_module
 from capsule.cli import context
+from capsule.sources import GitSource
 from capsule.templates import TemplateStore
 
 
@@ -356,3 +359,57 @@ def test_stderr_errors_come_back_when_re_enabled(
     logging.getLogger("capsule.test").error("broken")
 
     assert "[ERROR] broken" in capsys.readouterr().err
+
+
+@pytest.fixture
+def fetched() -> list[bool]:
+    return []
+
+
+@pytest.fixture
+def fake_materialize(
+    fetched: list[bool], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "fetched"
+    root.mkdir()
+    (root / "devcontainer.json").write_text('{"image": "x"}', encoding="utf-8")
+
+    @contextlib.contextmanager
+    def materialize(_source: object, *, interactive: bool) -> Generator[Path]:
+        fetched.append(interactive)
+        yield root
+
+    monkeypatch.setattr(add_module, "materialize", materialize)
+
+
+@pytest.mark.usefixtures("fake_materialize")
+@pytest.mark.parametrize(("flags", "interactive"), [(["--agent"], False), ([], True)])
+def test_add_from_git_passes_interactive_only_outside_agent_mode(
+    flags: list[str],
+    interactive: bool,
+    store: TemplateStore,
+    fetched: list[bool],
+) -> None:
+    result = _invoke(*flags, "add", "gh:owner/repo")
+
+    assert result.exit_code == 0
+    assert fetched == [interactive]
+
+
+@pytest.mark.usefixtures("fake_materialize")
+@pytest.mark.parametrize(("flags", "interactive"), [(["--agent"], False), ([], True)])
+def test_pull_passes_interactive_only_outside_agent_mode(
+    flags: list[str],
+    interactive: bool,
+    store: TemplateStore,
+    tmp_path: Path,
+    fetched: list[bool],
+) -> None:
+    _add_template(store, tmp_path, "alpha")
+    source = GitSource(url="https://example.com/y.git", ref=None, subpath=None)
+    store.save_provenance("alpha", source)
+
+    result = _invoke(*flags, "pull", "alpha")
+
+    assert result.exit_code == 0
+    assert fetched == [interactive]
