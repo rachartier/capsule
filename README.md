@@ -28,10 +28,8 @@ capsule run           # no name: uses the local .devcontainer/
 - [Quick start](#quick-start)
 - [How `capsule run` works](#how-capsule-run-works)
 - [Configuration](#configuration)
-  - [Shell](#shell)
   - [User ID mapping](#user-id-mapping)
 - [Command reference](#command-reference)
-  - [Global options](#global-options)
 - [Troubleshooting](#troubleshooting)
 
 ## Installation
@@ -63,7 +61,7 @@ Requires Python 3.13+, [uv](https://github.com/astral-sh/uv), and the [devcontai
 
 ## Quick start
 
-Pull all shipped templates (`c`, `cpp`, `node`, `python`, `python-qt`, `rust`):
+Pull all shipped templates:
 
 ```sh
 capsule add gh:rachartier/capsule/templates
@@ -122,17 +120,27 @@ The file is optional; all settings have defaults.
 Templates are stored in `~/.config/capsule/templates/`. Logs go to `~/.config/capsule/capsule.log`.
 
 ```toml
-# capsule configuration
-# https://github.com/rachartier/capsule
-
 [volumes]
-# mounts = ["~/my-dir:/home/user/my-dir"]
+# Bind mounts applied to every container.
+# Format: "host_path:container_path"
+# ~ and $VAR in host_path are expanded at runtime.
+# Microsoft devcontainer images use /home/vscode; root-based images use /root.
+mounts = [
+    # "~/.gitconfig:/root/.gitconfig",
+    # "/data:/data",
+]
 
 [env]
-# MY_VAR = "value"
+# Environment variables injected into every container.
+# $VAR values are expanded from the host shell at runtime.
+# TERM = "xterm-256color"
+# DISPLAY = "$DISPLAY"
 
 [run]
-# shell = "/bin/bash"  # global shell override; per-template: set customizations.capsule.shell in devcontainer.json
+# Shell launched inside the container by `capsule run`.
+shell = "/bin/bash"
+# Suppress devcontainer output while starting (spinner shown instead).
+# Output is always printed on failure regardless of this setting.
 quiet = false
 # uid = 1000  # passed as UID env var; defaults to host uid
 # gid = 1000  # passed as GID env var; defaults to host gid
@@ -163,7 +171,7 @@ Mounts from `config.toml` are always writable: `devcontainer up --mount` accepts
 "mounts": ["source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,readonly"]
 ```
 
-A mount from `config.toml` is skipped when the template's `devcontainer.json` already mounts the same source or target path. Paths are compared as literal strings, so `${localEnv:HOME}/.ssh` does not match `/home/me/.ssh`.
+Default: `[]`
 
 ### `[env]`
 
@@ -175,9 +183,7 @@ TERM = "xterm-256color"
 DISPLAY = "$DISPLAY"
 ```
 
-Values are shell-expanded at runtime, so `"$DISPLAY"` forwards whatever the launching shell carries. A `$VAR` that is still undefined after expansion logs a warning.
-
-TOML booleans are passed as lowercase `true` and `false`.
+Values are shell-expanded at runtime, so `"$DISPLAY"` forwards whatever the launching shell carries.
 
 Default: none
 
@@ -185,35 +191,16 @@ Default: none
 
 ```toml
 [run]
-# shell = "/bin/bash"
+shell = "/bin/bash"
 quiet = false
 ```
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `shell` | string | none | Shell launched inside the container by `capsule run`. See [Shell](#shell) for the full resolution order. |
-| `quiet` | bool | `false` | Suppress `devcontainer up` output while starting. A spinner is shown instead. If the command fails, the captured output is printed so the error is always visible. |
+| `shell` | string | `/bin/bash` | Shell launched inside the container by `capsule run`. |
+| `quiet` | bool | `false` | Suppress `devcontainer up` output while starting. If the command fails, the last 30 non-empty lines of the captured output are printed so the error is visible.
 | `uid` | integer | host UID | Passed as `UID` env var. Defaults to `os.getuid()`. |
 | `gid` | integer | host GID | Passed as `GID` env var. Defaults to `os.getgid()`. |
-
-### Shell
-
-`capsule run` picks the shell from the first of these that is set:
-
-1. `--shell` on the command line
-2. `shell` in the `[run]` section of `config.toml`
-3. `customizations.capsule.shell` in the template's `devcontainer.json`
-4. `/bin/sh`
-
-To choose a shell for one template, set it in that template's `devcontainer.json`:
-
-```json
-"customizations": {
-    "capsule": {
-        "shell": "/bin/zsh"
-    }
-}
-```
 
 ### User ID mapping
 
@@ -239,13 +226,7 @@ Per-template values take precedence over `config.toml`. The image's `postCreateC
 
 ## Command reference
 
-### Global options
-
-| Option | What it does |
-| --- | --- |
-| `--version`, `-v` | Print the version and exit. |
-| `--install-completion` | Install shell completion for the current shell. |
-| `--show-completion` | Print the completion script for the current shell, to copy it or customize the installation. |
+Outside a terminal, output is plain (TSV tables, no wrapping). Nothing prompts when stdin is not a terminal: `delete` needs `--force` and `run` needs a template name.
 
 ### Template management
 
@@ -253,7 +234,7 @@ Per-template values take precedence over `config.toml`. The image's `postCreateC
 | --- | --- |
 | `capsule list` | List stored templates with description and last modified date. |
 | `capsule add <source> [--name <n>] [--ref <ref>] [--subpath <dir>]` | Store a template from a local directory, `gh:owner/repo[/subpath]`, or any git URL. `--ref` overrides branch/tag, `--subpath` selects a subdirectory. |
-| `capsule view <template>` | Pretty-print a template's `devcontainer.json`. |
+| `capsule view <template>` | Pretty-print a template's `devcontainer.json`. Outside a terminal, prints the raw file. |
 | `capsule edit <template>` | Open a template's `devcontainer.json` in `$EDITOR`. |
 | `capsule meta <template> [--description <d>] [--author <a>] [--uid <n>] [--gid <n>]` | View or set metadata (description, author, uid, gid) for a template. Pass `-1` to `--uid`/`--gid` to unset a per-template override. |
 | `capsule search <keyword>` | Case-insensitive search across all templates' `devcontainer.json`. |
@@ -262,8 +243,6 @@ Per-template values take precedence over `config.toml`. The image's `postCreateC
 | `capsule delete <template> [--force]` | Delete a stored template. |
 | `capsule export <template> [--output <dir>]` | Export a template as a `.zip` archive. |
 | `capsule pull <template>` | Re-fetch a template from its recorded git source and replace it in the store. |
-
-A template name cannot be empty, be `.` or `..`, or contain a path separator (`/` or `\`).
 
 ### Running containers
 
