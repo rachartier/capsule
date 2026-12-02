@@ -1,10 +1,12 @@
 """The capsule CLI: the root command and its command groups."""
 
 import importlib.metadata
+import sys
 from typing import Annotated
 
 import typer
 
+from capsule import console as con
 from capsule.cli import add, config, containers, doctor, run, templates
 
 app = typer.Typer(no_args_is_help=True)
@@ -20,6 +22,8 @@ def _app_callback(
         typer.Option("-v", "--version", is_eager=True, help="Print version and exit."),
     ] = False,
 ) -> None:
+    con.set_plain(sys.stdout is None or not sys.stdout.isatty())
+
     if show_version:
         try:
             print(importlib.metadata.version("capsule"))

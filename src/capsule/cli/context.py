@@ -2,6 +2,8 @@
 
 import contextlib
 import difflib
+import os
+import sys
 from collections.abc import Generator
 
 import typer
@@ -23,6 +25,20 @@ from capsule.templates import (
 )
 
 store = TemplateStore(TEMPLATES_DIR)
+
+
+def replace_process(file: str, argv: list[str]) -> None:
+    """Flushes stdout and stderr, then replaces this process with `file`.
+
+    execvp discards Python's buffers, so output printed before it is lost on a
+    pipe or a file unless it is flushed first. A closed stream is None and is
+    skipped.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None:
+            stream.flush()
+
+    os.execvp(file, argv)
 
 
 @contextlib.contextmanager

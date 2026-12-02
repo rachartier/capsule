@@ -3,6 +3,7 @@
 import contextlib
 import logging
 import re
+import sys
 from collections.abc import Callable, Generator, Sequence
 
 from rich import box
@@ -13,14 +14,15 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.prompt import Confirm, IntPrompt
 from rich.spinner import Spinner
-from rich.status import Status
 from rich.table import Table
 
 log = logging.getLogger(__name__)
 _console = Console(highlight=False)
+_plain = False
 
 # Matches ANSI/VT100 escape sequences (CSI, OSC with BEL or ST terminator, two-char escapes).
 _ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[^[])")
+_TSV_BREAKS_RE = re.compile(r"[\t\r\n]")
 
 
 def _clean(line: str) -> str:
@@ -28,9 +30,27 @@ def _clean(line: str) -> str:
     return _ANSI_RE.sub("", line.rsplit("\r", 1)[-1])
 
 
+def set_plain(enabled: bool) -> None:
+    """Turns raw, unwrapped text output on or off; it is meant for stdout that is not a terminal."""
+    global _plain  # noqa: PLW0603 - one process-wide output mode
+    _plain = enabled
+
+
+def interactive() -> bool:
+    """Reports whether stdin is a terminal, so the user can answer a prompt."""
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
 def error(msg: str, hint: str | None = None) -> None:
     """Logs and prints an error, followed by an optional hint."""
     log.error(msg)
+    if _plain:
+        print(f"error: {msg}")
+        if hint:
+            print(hint)
+
+        return
+
     _console.print(f"[bold red]![/] {escape(msg)}")
     if hint:
         _console.print(f"  [dim]{escape(hint)}[/]")
@@ -38,11 +58,19 @@ def error(msg: str, hint: str | None = None) -> None:
 
 def success(msg: str) -> None:
     """Prints a success message."""
+    if _plain:
+        print(msg)
+        return
+
     _console.print(f"[bold green]✓[/] {escape(msg)}")
 
 
 def info(msg: str) -> None:
     """Prints an informational message."""
+    if _plain:
+        print(msg)
+        return
+
     _console.print(f"[cyan]*[/] {escape(msg)}")
 
 
@@ -55,8 +83,14 @@ def confirm(msg: str) -> bool:
         return False
 
 
-def spinner(label: str) -> Status:
-    """Returns a spinner to use as a context manager while work runs."""
+def spinner(label: str) -> contextlib.AbstractContextManager[object]:
+    """Returns a spinner to use as a context manager while work runs.
+
+    Outside a terminal it shows nothing.
+    """
+    if _plain:
+        return contextlib.nullcontext()
+
     return _console.status(label, spinner="dots")
 
 
@@ -70,10 +104,20 @@ def launching(label: str, *, quiet: bool) -> Generator[Callable[[str], None]]:
 
     Yields:
         A function that prints one line of subprocess output, cleaned of
-        terminal escape sequences.
+        terminal escape sequences. Outside a terminal there is no spinner and
+        the lines are printed as bare text.
     """
     if quiet:
         yield lambda _: None
+        return
+
+    if _plain:
+
+        def _print_line(line: str) -> None:
+            if clean := _clean(line):
+                print(clean, flush=True)
+
+        yield _print_line
         return
 
     with Live(
@@ -123,16 +167,33 @@ def pick(options: Sequence[str]) -> str | None:
     return options[n - 1]
 
 
-def subprocess_output(text: str) -> None:
-    """Prints captured subprocess output, cleaned of terminal escape sequences."""
-    for line in text.splitlines():
-        clean = _clean(line)
-        if clean:
+def subprocess_output(text: str, *, last: int) -> None:
+    """Prints captured subprocess output, cleaned of terminal escape sequences.
+
+    Args:
+        text: The captured output.
+        last: How many of its last non-empty lines to print.
+    """
+    cleaned = [clean for line in text.splitlines() if (clean := _clean(line))]
+    for clean in cleaned[-last:]:
+        if _plain:
+            print(clean)
+        else:
             _console.print(escape(clean))
 
 
 def print_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> None:
-    """Prints rows as a table followed by the item count."""
+    """Prints rows as a table followed by the item count.
+
+    Outside a terminal the table is TSV, with tabs and line breaks in values
+    replaced by spaces and no item count.
+    """
+    if _plain:
+        for row in (headers, *rows):
+            print("\t".join(_TSV_BREAKS_RE.sub(" ", cell) for cell in row))
+
+        return
+
     table = Table(
         box=box.ASCII,
         show_edge=False,
@@ -150,7 +211,13 @@ def print_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> None:
 
 
 def print_template_header(name: str, description: str, author: str) -> None:
-    """Prints a template's name, and its description and author when set."""
+    """Prints a template's name, and its description and author when set.
+
+    Prints nothing outside a terminal.
+    """
+    if _plain:
+        return
+
     pairs: list[tuple[str, str]] = [("Template", name)]
     if description:
         pairs.append(("Description", description))
@@ -164,5 +231,12 @@ def print_template_header(name: str, description: str, author: str) -> None:
 
 
 def print_json(raw: str, title: str) -> None:
-    """Pretty-prints a JSON document in a titled panel."""
+    """Pretty-prints a JSON document in a titled panel.
+
+    Outside a terminal prints the document as it is, without the panel or title.
+    """
+    if _plain:
+        print(raw, end="")
+        return
+
     _console.print(Panel(JSON(raw), title=f"[dim]{title}[/]", border_style="dim blue"))

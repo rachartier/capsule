@@ -2,7 +2,6 @@
 
 import dataclasses
 import logging
-import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -29,6 +28,7 @@ app = typer.Typer()
 log = logging.getLogger(__name__)
 
 _REBUILD_HELP = "Like --recreate, and rebuild the image without the build cache"
+_QUIET_FAILURE_LINES = 30
 _RECREATE_HELP = "Destroy and recreate the container from the current devcontainer.json"
 
 
@@ -43,22 +43,35 @@ def _require_devcontainer_cli() -> None:
 
 
 def _resolve_workspace(template_name: str | None) -> Workspace:
-    """Picks the template to run: the named one, else the local .devcontainer/, else asks."""
+    """Picks the template to run: the named one, else the local .devcontainer/, else a stored one.
+
+    The user picks the stored template. When stdin is not a terminal there is
+    no prompt: the only stored template is used, and several templates are an
+    error.
+    """
     cwd = Path.cwd()
     if template_name is None and (cwd / LOCAL_DEVCONTAINER).exists():
         return Workspace(cwd)
 
     if template_name is None:
-        entries = context.store.list_templates()
-        if not entries:
+        names = [e.name for e in context.store.list_templates()]
+        if not names:
             con.error(
                 "No .devcontainer/devcontainer.json found and no template name given.",
                 "Run `capsule add` to store a template first.",
             )
             raise typer.Exit(1)
 
-        con.info("Select a template to run:")
-        template_name = con.pick([e.name for e in entries])
+        if not con.interactive():
+            if len(names) > 1:
+                con.error("No template given.", f"Templates: {', '.join(names)}")
+                raise typer.Exit(1)
+
+            template_name = names[0]
+        else:
+            con.info("Select a template to run:")
+            template_name = con.pick(names)
+
         if template_name is None:
             con.info("Aborted.")
             raise typer.Exit(0)
@@ -106,7 +119,7 @@ def _run_up(up_cmd: Sequence[str], label: str, *, quiet: bool) -> None:
 
     if proc.returncode != 0:
         if quiet:
-            con.subprocess_output("\n".join(lines))
+            con.subprocess_output("\n".join(lines), last=_QUIET_FAILURE_LINES)
         con.error("devcontainer up failed.")
         raise typer.Exit(proc.returncode)
 
@@ -172,7 +185,7 @@ def cmd_run(
         return
 
     log.info("devcontainer exec: %s", " ".join(exec_cmd))
-    os.execvp("devcontainer", exec_cmd)
+    context.replace_process("devcontainer", exec_cmd)
 
 
 @app.command(
@@ -214,4 +227,4 @@ def cmd_exec(
     )
     exec_cmd = [*exec_command(workspace, cfg), "--", *command]
     log.info("devcontainer exec: %s", " ".join(exec_cmd))
-    os.execvp("devcontainer", exec_cmd)
+    context.replace_process("devcontainer", exec_cmd)
