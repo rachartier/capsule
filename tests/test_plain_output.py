@@ -241,6 +241,19 @@ def test_exec_streams_the_output_of_up_as_bare_text(
     assert execs[0][-2:] == ["echo", "hi"]
 
 
+def test_replace_process_execs_when_stdout_and_stderr_are_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    execs: list[list[str]] = []
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    monkeypatch.setattr(os, "execvp", lambda _, argv: execs.append(argv))
+
+    context.replace_process("echo", ["echo", "hi"])
+
+    assert execs == [["echo", "hi"]]
+
+
 def test_exec_quiet_hides_the_output_of_a_successful_up(
     local_project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
