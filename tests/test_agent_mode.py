@@ -1,3 +1,4 @@
+import logging
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -8,6 +9,7 @@ from typer.testing import CliRunner, Result
 import capsule.app as app_module
 import capsule.cli.doctor as doctor_module
 import capsule.cli.run as run_module
+import capsule.config as config_module
 import capsule.console as console_module
 from capsule.cli import context
 from capsule.templates import TemplateStore
@@ -288,3 +290,40 @@ def test_error_without_the_flag_keeps_its_glyph(store: TemplateStore) -> None:
     result = _invoke("view", "unknown")
 
     assert result.output.startswith("! ")
+
+
+@pytest.fixture
+def log_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    path = tmp_path / "capsule.log"
+    monkeypatch.setattr(config_module, "LOG_FILE", path)
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    yield path
+    for handler in set(root.handlers) - set(handlers):
+        root.removeHandler(handler)
+        handler.close()
+    root.setLevel(level)
+
+
+def test_agent_error_is_not_logged_to_stderr_but_is_in_the_log_file(
+    store: TemplateStore, log_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_module.setup_logging()
+
+    result = _invoke("--agent", "view", "unknown")
+
+    assert result.output.count("Template 'unknown' not found") == 1
+    assert capsys.readouterr().err == ""
+    assert "[ERROR] Template 'unknown' not found" in log_file.read_text()
+
+
+def test_error_without_agent_mode_is_logged_to_stderr(
+    store: TemplateStore, log_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_module.setup_logging()
+    _invoke("--agent", "view", "unknown")
+    capsys.readouterr()
+
+    _invoke("view", "unknown")
+
+    assert "[ERROR] Template 'unknown' not found" in capsys.readouterr().err

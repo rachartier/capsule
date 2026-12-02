@@ -7,6 +7,7 @@ import typer
 
 from capsule import console as con
 from capsule.cli import add, config, containers, doctor, run, templates
+from capsule.config import set_stderr_logging
 
 app = typer.Typer(no_args_is_help=True)
 for group in (templates, add, config, containers, doctor, run):
@@ -30,6 +31,8 @@ def _app_callback(
     ] = False,
 ) -> None:
     con.set_agent_mode(agent)
+    # Agent mode already prints errors on stdout; keep them off stderr.
+    set_stderr_logging(not agent)
 
     if show_version:
         try:
