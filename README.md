@@ -198,7 +198,7 @@ quiet = false
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `shell` | string | `/bin/bash` | Shell launched inside the container by `capsule run`. |
-| `quiet` | bool | `false` | Suppress `devcontainer up` output while starting. A spinner is shown instead. If the command fails, the last 30 non-empty lines of the captured output are printed so the error is visible.
+| `quiet` | bool | `false` | Suppress `devcontainer up` output while starting. If the command fails, the last 30 non-empty lines of the captured output are printed so the error is visible.
 | `uid` | integer | host UID | Passed as `UID` env var. Defaults to `os.getuid()`. |
 | `gid` | integer | host GID | Passed as `GID` env var. Defaults to `os.getgid()`. |
 
@@ -226,13 +226,15 @@ Per-template values take precedence over `config.toml`. The image's `postCreateC
 
 ## Command reference
 
+Outside a terminal, output is plain (TSV tables, no wrapping). Nothing prompts when stdin is not a terminal: `delete` needs `--force` and `run` needs a template name.
+
 ### Template management
 
 | Command | What it does |
 | --- | --- |
 | `capsule list` | List stored templates with description and last modified date. |
 | `capsule add <source> [--name <n>] [--ref <ref>] [--subpath <dir>]` | Store a template from a local directory, `gh:owner/repo[/subpath]`, or any git URL. `--ref` overrides branch/tag, `--subpath` selects a subdirectory. |
-| `capsule view <template>` | Pretty-print a template's `devcontainer.json`. |
+| `capsule view <template>` | Pretty-print a template's `devcontainer.json`. Outside a terminal, prints the raw file. |
 | `capsule edit <template>` | Open a template's `devcontainer.json` in `$EDITOR`. |
 | `capsule meta <template> [--description <d>] [--author <a>] [--uid <n>] [--gid <n>]` | View or set metadata (description, author, uid, gid) for a template. Pass `-1` to `--uid`/`--gid` to unset a per-template override. |
 | `capsule search <keyword>` | Case-insensitive search across all templates' `devcontainer.json`. |
