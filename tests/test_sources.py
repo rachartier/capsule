@@ -292,3 +292,31 @@ def test_materialize_git_clone_ends_options_before_url():
         pass
 
     assert captured_cmd[captured_cmd.index("--") + 1] == "--upload-pack=x.git"
+
+
+@pytest.mark.parametrize("interactive", [True, False])
+def test_materialize_git_clone_disables_prompts_when_not_interactive(
+    interactive: bool,
+):
+    source = GitSource(url="https://github.com/owner/repo.git", ref=None, subpath=None)
+
+    captured_env: list[dict[str, str] | None] = []
+
+    def _side_effect(cmd, **kwargs):
+        captured_env.append(kwargs.get("env"))
+        Path(cmd[-1]).mkdir(parents=True, exist_ok=True)
+        return MagicMock(returncode=0)
+
+    with (
+        patch("capsule.sources.subprocess.run", side_effect=_side_effect),
+        materialize(source, interactive=interactive),
+    ):
+        pass
+
+    [env] = captured_env
+    if interactive:
+        assert env is None
+    else:
+        assert env is not None
+        assert env["GIT_TERMINAL_PROMPT"] == "0"
+        assert env["GIT_SSH_COMMAND"] == "ssh -o BatchMode=yes"
