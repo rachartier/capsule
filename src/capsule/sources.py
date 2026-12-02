@@ -142,17 +142,25 @@ def _git_clone(source: GitSource, dest: Path, *, interactive: bool) -> None:
     # `--` stops git from reading a source that starts with `-` as an option.
     cmd += ["--", source.url, str(dest)]
 
+    # With no controlling terminal and no stdin, git and ssh cannot prompt, and
+    # the user's own ssh configuration stays in effect.
     env = None
+    stdin = None
     if not interactive:
-        env = {
-            **os.environ,
-            "GIT_TERMINAL_PROMPT": "0",
-            "GIT_SSH_COMMAND": "ssh -o BatchMode=yes",
-        }
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        stdin = subprocess.DEVNULL
 
     log.info("git clone: %s", " ".join(cmd))
     try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True, env=env)
+        subprocess.run(
+            cmd,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+            stdin=stdin,
+            start_new_session=not interactive,
+        )
     except FileNotFoundError as e:
         raise RemoteFetchError(
             "git is required to fetch remote templates but was not found on PATH."
