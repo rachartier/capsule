@@ -1,6 +1,6 @@
 import logging
 import shutil
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 
 import pytest
@@ -293,7 +293,7 @@ def test_error_without_the_flag_keeps_its_glyph(store: TemplateStore) -> None:
 
 
 @pytest.fixture
-def log_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def log_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Path]:
     path = tmp_path / "capsule.log"
     monkeypatch.setattr(config_module, "LOG_FILE", path)
     root = logging.getLogger()
@@ -327,3 +327,32 @@ def test_error_without_agent_mode_is_logged_to_stderr(
     _invoke("view", "unknown")
 
     assert "[ERROR] Template 'unknown' not found" in capsys.readouterr().err
+
+
+def test_agent_stderr_keeps_warnings_and_drops_errors_but_the_file_has_both(
+    log_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_module.setup_logging()
+    config_module.set_stderr_errors(False)
+    log = logging.getLogger("capsule.test")
+
+    log.warning("careful")
+    log.error("broken")
+
+    err = capsys.readouterr().err
+    assert "[WARNING] careful" in err
+    assert "broken" not in err
+    assert "[WARNING] careful" in log_file.read_text()
+    assert "[ERROR] broken" in log_file.read_text()
+
+
+def test_stderr_errors_come_back_when_re_enabled(
+    log_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_module.setup_logging()
+    config_module.set_stderr_errors(False)
+    config_module.set_stderr_errors(True)
+
+    logging.getLogger("capsule.test").error("broken")
+
+    assert "[ERROR] broken" in capsys.readouterr().err

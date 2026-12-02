@@ -36,11 +36,20 @@ def setup_logging() -> None:
     root.addHandler(stream_handler)
 
 
-def set_stderr_logging(enabled: bool) -> None:
-    """Turns the stderr log stream on or off; the log file is unaffected.
+def _is_below_error(record: logging.LogRecord) -> bool:
+    return record.levelno < logging.ERROR
 
-    Does nothing when setup_logging has not run.
+
+def set_stderr_errors(enabled: bool) -> None:
+    """Shows or hides ERROR and worse records on stderr; the log file is unaffected.
+
+    Warnings stay on stderr either way. Does nothing when setup_logging has not run.
     """
     for handler in logging.getLogger().handlers:
-        if handler.get_name() == _STDERR_HANDLER_NAME:
-            handler.setLevel(logging.WARNING if enabled else logging.CRITICAL + 1)
+        if handler.get_name() != _STDERR_HANDLER_NAME:
+            continue
+
+        if enabled:
+            handler.removeFilter(_is_below_error)
+        else:
+            handler.addFilter(_is_below_error)
